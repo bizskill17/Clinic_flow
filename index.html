@@ -1686,6 +1686,8 @@ function cityLabel(cityId){var c=findIn('cities',cityId);return c?{city:c.name,s
 function invById(id){return S.invoices.find(function(i){return i.id===id})}
 /* Invoices list: highest invoice number first */
 function invNum(x){return +x.seq||+String(x.no||'').replace(/\D/g,'')||0}
+function cxReason(v){return v&&v.cancelled?'<dt>Cancel reason</dt><dd class="cx-why">'+esc(v.cancelReason||'—')+'</dd>':''}
+function cxCount(list,active,noun){var c=list.filter(function(x){return x.cancelled}).length;return countOf(list.length-c,active,noun)+(c?' · '+c+' cancelled (not counted in totals)':'')}
 function sortInvNo(a,b){return invNum(b)-invNum(a)||(b.date||'').localeCompare(a.date||'')}
 function sortInv(a,b){return (b.date||'').localeCompare(a.date||'')||(+b.seq||0)-(+a.seq||0)}
 
@@ -2606,7 +2608,7 @@ SECTIONS.receipts={
   mount:function(){
     work.innerHTML=head('Receipts','<button class="btn" id="r-export">Export CSV</button>'+(isMgr()&&!readOnly?'<button class="btn" id="r-refund">Refund</button>':'')+'<button class="btn primary w" id="r-new">Record payment</button>')+
       '<p class="hint" style="margin:-6px 0 14px">One receipts list for Spa, Pharmacy and Aesthetics. A payment can go towards any unpaid bill, or on account.</p>'+
-      '<div class="toolbar"><div class="field grow"><label for="r-q">Search</label><input type="search" id="r-q" placeholder="Receipt, bill or client" value="'+esc(recF.q)+'"></div><div class="field"><label for="r-mode">Mode</label><select id="r-mode">'+optList([['','All modes']].concat(MODES),recF.mode)+'</select></div>'+dateFilters('r',recF)+'</div><div id="body"></div>';
+      '<div class="toolbar"><div class="field grow"><label for="r-q">Search</label><input type="search" id="r-q" placeholder="Receipt, bill or client" value="'+esc(recF.q)+'"></div><div class="field"><label for="r-mode">Mode</label><select id="r-mode">'+optList([['','All modes']].concat(MODES),recF.mode)+'</select></div><div class="field"><label for="r-st">Status</label><select id="r-st">'+optList([['','All'],['cancelled','Cancelled']],recF.st||'')+'</select></div>'+dateFilters('r',recF)+'</div><div id="body"></div>';
     var up=function(){SECTIONS.receipts.update();bindCommon()};
     $('#r-q').oninput=function(e){recF.q=e.target.value;up()};
     $('#r-mode').onchange=function(e){recF.mode=e.target.value;up()};
@@ -2614,7 +2616,8 @@ SECTIONS.receipts={
     $('#r-to').onchange=function(e){recF.to=e.target.value;up()};
     $('#r-new').onclick=function(){recordPayment(null,null)};
     var rfB=$('#r-refund');if(rfB)rfB.onclick=function(){openRefund('')};
-    $('#r-export').onclick=function(){saveFile('receipts-'+todayStr()+'.csv',csv([['Receipt','Date','Client','Towards','Module','Mode','Reference','Amount']].concat(filteredReceipts().map(function(r){return [r.no,r.date,r.clientName,r.invoiceNo||r.saleNo||r.aeInvNo||'Advance / on account',r.invoiceId?'Spa':(r.saleId?'Pharmacy':(r.aeInvId?'Aesthetics':'')),r.mode,r.reference,r.amount]}))))};
+    $('#r-st').onchange=function(e){recF.st=e.target.value;up()};
+    $('#r-export').onclick=function(){saveFile('receipts-'+todayStr()+'.csv',csv([['Receipt','Date','Client','Towards','Module','Mode','Reference','Amount']].concat(filteredReceipts().filter(function(r){return recF.st==='cancelled'||!r.cancelled}).map(function(r){return [r.no,r.date,r.clientName,r.invoiceNo||r.saleNo||r.aeInvNo||'Advance / on account',r.invoiceId?'Spa':(r.saleId?'Pharmacy':(r.aeInvId?'Aesthetics':'')),r.mode,r.reference,r.amount]}))))};
   },
   update:function(){
     var b=$('#body',work); if(!b) return;
@@ -2623,27 +2626,31 @@ SECTIONS.receipts={
     var list=filteredReceipts();
     if(!list.length){b.innerHTML='<div class="empty"><strong>No matches</strong>No receipt matches these filters.</div>';return}
     var tot=0, byMode={};
-    list.forEach(function(r){tot+=+r.amount||0;byMode[r.mode]=(byMode[r.mode]||0)+(+r.amount||0)});
+    list.forEach(function(r){if(r.cancelled)return;tot+=+r.amount||0;byMode[r.mode]=(byMode[r.mode]||0)+(+r.amount||0)});
     b.innerHTML='<div class="tbl"><table><thead><tr><th>Receipt</th><th>Date</th><th>Client</th><th>Towards</th><th>Mode</th><th>Reference</th><th class="num">Amount</th><th></th></tr></thead><tbody>'+
-      list.map(function(r){return '<tr><td class="nowrap"><strong>'+esc(r.no)+'</strong></td><td class="nowrap">'+fmtDate(r.date)+'</td><td>'+esc(r.clientName)+'</td><td class="nowrap">'+towardsCell(r)+'</td><td>'+esc(r.mode)+'</td><td>'+esc(r.reference||'')+'</td><td class="num">'+money(r.amount)+'</td><td><div class="row-acts">'+(r.clientId?'<button class="btn sm" data-ledger="'+esc(r.clientId)+'">Ledger</button>':'')+(WA.configured&&r.clientId&&!readOnly?'<button class="btn sm" data-wares="receipt|'+esc(r.id)+'" title="Send on WhatsApp">'+WA_ICON+'</button>':'')+'<button class="btn sm" data-dl="'+esc(r.src+':'+r.id)+'">'+EYE+' View PDF</button><button class="btn sm danger w" data-del="'+esc(r.src+':'+r.id)+'">Delete</button></div></td></tr>'}).join('')+
-      '</tbody><tfoot><tr><td colspan="6">Total</td><td class="num">'+money(tot)+'</td><td></td></tr></tfoot></table></div>'+'<p class="hint">'+countOf(list.length,allReceipts().length,'receipts')+' · '+Object.keys(byMode).map(function(k){return esc(k)+' '+money0(byMode[k])}).join(' · ')+'</p>';
+      list.map(function(r){if(r.cancelled)return '<tr class="inv-cx"><td class="nowrap"><strong>'+esc(r.no)+'</strong></td><td class="nowrap">'+fmtDate(r.date)+'</td><td>'+esc(r.clientName)+'</td><td class="nowrap">'+towardsCell(r)+'</td><td>'+esc(r.mode)+'</td><td>'+statusPill('cancelled')+'</td><td class="num"><s>'+money(r.amount)+'</s></td><td><div class="row-acts"><button class="btn sm" data-rcx="'+esc(r.src+':'+r.id)+'" aria-label="View '+esc(r.no)+'">'+EYE+' View</button></div></td></tr>';
+        return '<tr><td class="nowrap"><strong>'+esc(r.no)+'</strong></td><td class="nowrap">'+fmtDate(r.date)+'</td><td>'+esc(r.clientName)+'</td><td class="nowrap">'+towardsCell(r)+'</td><td>'+esc(r.mode)+'</td><td>'+esc(r.reference||'')+'</td><td class="num">'+money(r.amount)+'</td><td><div class="row-acts">'+(r.clientId?'<button class="btn sm" data-ledger="'+esc(r.clientId)+'">Ledger</button>':'')+(WA.configured&&r.clientId&&!readOnly?'<button class="btn sm" data-wares="receipt|'+esc(r.id)+'" title="Send on WhatsApp">'+WA_ICON+'</button>':'')+'<button class="btn sm" data-dl="'+esc(r.src+':'+r.id)+'">'+EYE+' View PDF</button><button class="btn sm danger w" data-del="'+esc(r.src+':'+r.id)+'">Delete</button></div></td></tr>'}).join('')+
+      '</tbody><tfoot><tr><td colspan="6">Total</td><td class="num">'+money(tot)+'</td><td></td></tr></tfoot></table></div>'+'<p class="hint">'+cxCount(list,allReceipts().length,'receipts')+' · '+Object.keys(byMode).map(function(k){return esc(k)+' '+money0(byMode[k])}).join(' · ')+'</p>';
     var find=function(key){var p=key.split(':');return {src:p[0],r:findIn(p[0],p.slice(1).join(':'))}};
     $$('[data-del]',b).forEach(function(x){x.onclick=function(){var f=find(x.dataset.del);if(f.r)cancelVoucher(f.src,f.r.id)}});
+    $$('[data-rcx]',b).forEach(function(x){x.onclick=function(){var r=find(x.dataset.rcx).r;if(!r)return;var m=openModal('<h2>Receipt '+esc(r.no)+'</h2><div class="doc-head"><dl class="kv"><dt>Client</dt><dd><strong>'+esc(r.clientName||'')+'</strong> '+esc(r.clientPhone||'')+'</dd><dt>Date</dt><dd>'+fmtDate(r.date)+'</dd><dt>Towards</dt><dd>'+esc(r.invoiceNo||r.saleNo||r.aeInvNo||'Advance / on account')+'</dd><dt>Mode</dt><dd>'+esc(r.mode||'')+(r.reference?' ('+esc(r.reference)+')':'')+'</dd>'+cxReason(r)+'</dl><div style="text-align:right">'+statusPill('cancelled')+'<div class="big" style="margin-top:6px"><s>'+money(r.amount)+'</s></div></div></div><div class="m-actions"><button class="btn" data-x>Close</button></div>','--m6');m.querySelector('[data-x]').onclick=closeModal}});
     var rfl=activeVouchers('refunds').filter(function(f){return !f.cancelled}).sort(function(a,c){return (c.date||'').localeCompare(a.date||'')});
     if(rfl.length){b.insertAdjacentHTML('beforeend','<h3 class="sec-h" style="margin-top:22px">Refunds</h3><div class="tbl"><table><thead><tr><th>Refund</th><th>Date</th><th>Client</th><th>Paid by</th><th>Reason</th><th class="num">Amount</th><th></th></tr></thead><tbody>'+rfl.map(function(f){return '<tr><td class="nowrap"><strong>'+esc(f.no)+'</strong></td><td class="nowrap">'+fmtDate(f.date)+'</td><td>'+esc(f.clientName)+'</td><td>'+esc(f.mode||'')+(f.reference?'<div class="sub">'+esc(f.reference)+'</div>':'')+'</td><td>'+esc(f.reason||'—')+'</td><td class="num">'+money(f.amount)+'</td><td>'+(canEdit()&&!readOnly?'<button class="btn sm" data-rfdel="'+esc(f.id)+'">Cancel</button>':'')+'</td></tr>'}).join('')+'</tbody></table></div>');
       $$('[data-rfdel]',b).forEach(function(x){x.onclick=function(){var f=findIn('refunds',x.dataset.rfdel);if(!f)return;reasonModal('Cancel refund '+f.no+'?','The amount goes back to the client\u2019s advance.',['Entered by mistake','Wrong amount','Wrong client'],'Cancel refund',function(v){return put('refunds',Object.assign({},f,{cancelled:true,cancelReason:v,cancelledAt:new Date().toISOString(),cancelledBy:(CURRENT_USER&&CURRENT_USER.name)||'',updatedAt:new Date().toISOString()})).then(function(){toast(f.no+' cancelled.');go(current)})})}});}
     $$('[data-dl]',b).forEach(function(x){x.onclick=function(){var r=find(x.dataset.dl).r;if(!r)return;var pdf=receiptPdf(r);if(pdf)pdfView(r.no+'.pdf',pdf)}});
   }
 };
+function allReceiptsInclCx(){return S.receipts.map(function(r){return Object.assign({},r,{src:'receipts'})}).concat(S.phReceipts.map(function(r){return Object.assign({},r,{src:'phReceipts'})}))}
 function filteredReceipts(){
   var q=norm(recF.q);
-  return allReceipts().filter(function(r){
+  return allReceiptsInclCx().filter(function(r){
+    if(recF.st==='cancelled'&&!r.cancelled) return false;
     if(q&&norm(r.no+' '+(r.invoiceNo||'')+' '+(r.saleNo||'')+' '+(r.aeInvNo||'')+' '+r.clientName+' '+(r.reference||'')).indexOf(q)<0) return false;
     if(recF.mode&&r.mode!==recF.mode) return false;
     if(recF.from&&r.date<recF.from) return false;
     if(recF.to&&r.date>recF.to) return false;
     return true;
-  }).sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||'')});
+  }).sort(sortInvNo);
 }
 function nextReceiptNo(){var rs=nextSeq(S.receipts.concat(S.phReceipts));return {seq:rs,no:'RCT-'+pad(rs)}}
 function recordPayment(billId,clientId,opts){
@@ -3439,7 +3446,7 @@ function phListMount(kind){
   var itemOpts=Object.keys(used).map(function(k){var it=phItem(k);return [k,(it&&it.name)||used[k]]}).sort(function(a,c){return byText(a[1],c[1])});
   work.innerHTML=head(title,'<button class="btn" id="pl-export">Export CSV</button><button class="btn primary w" id="pl-new">'+PLUS+' New '+(kind==='in'?'item in':'item issue')+'</button>')+
     '<div class="toolbar"><div class="actions" role="group" aria-label="View"><button class="btn'+(!iv?' primary':'')+'" data-phview="bills">Bills</button><button class="btn'+(iv?' primary':'')+'" data-phview="items">Items</button></div></div>'+
-    '<div class="toolbar"><div class="field grow"><label for="pq">Search</label><input type="search" id="pq" placeholder="Number, '+(kind==='in'?'supplier, client, bill no.':'client, customer')+' or item" value="'+esc(f.q)+'"></div><div class="field"><label for="pt">Type</label><select id="pt">'+optList([['','All types']].concat(types),f.type)+'</select></div>'+(iv?'<div class="field"><label for="pi">Item</label><select id="pi">'+optList([['','All items']].concat(itemOpts),f.item)+'</select></div>':'')+dateFilters('p',f)+'</div><div id="body"></div>';
+    '<div class="toolbar"><div class="field grow"><label for="pq">Search</label><input type="search" id="pq" placeholder="Number, '+(kind==='in'?'supplier, client, bill no.':'client, customer')+' or item" value="'+esc(f.q)+'"></div><div class="field"><label for="pt">Type</label><select id="pt">'+optList([['','All types']].concat(types).concat([['cancelled','Cancelled']]),f.type)+'</select></div>'+(iv?'<div class="field"><label for="pi">Item</label><select id="pi">'+optList([['','All items']].concat(itemOpts),f.item)+'</select></div>':'')+dateFilters('p',f)+'</div><div id="body"></div>';
   $$('[data-phview]',work).forEach(function(x){x.onclick=function(){f.view=x.dataset.phview;phViewSet(kind,f.view);go(current)}});
   var pi=$('#pi'); if(pi) pi.onchange=function(e){f.item=e.target.value;phListUpdate(kind);bindCommon()};
   $('#pq').oninput=function(e){f.q=e.target.value;phListUpdate(kind);bindCommon()};
@@ -3451,19 +3458,19 @@ function phListMount(kind){
     if(f.view==='items'){saveFile('pharmacy-'+(kind==='in'?'item-in':'item-issue')+'-items-'+todayStr()+'.csv',phItemsCsv(kind));return}
     var al=phAllocate();
     saveFile('pharmacy-'+(kind==='in'?'item-in':'item-issue')+'-'+todayStr()+'.csv',csv([['Number','Date','Type','Party','Item','Qty','Rate','MRP','Discount %','GST %','Taxable','GST','Line total','Document total'].concat(kind==='out'?['Paid','Balance']:[])].concat(
-      phFiltered(kind).reduce(function(rows,m){var x=m.type==='Sale'?phSaleInfo(m,al):null;(m.lines||[]).forEach(function(l){rows.push([m.no,m.date,m.type,phPartyName(m),l.name,l.qty,l.rate,l.mrp,l.discPct,l.gst,l.taxable,l.tax,l.total,m.total].concat(kind==='out'?[x?x.paid:'',x?Math.max(0,x.bal):'']:[]))});return rows},[]))));
+      phFiltered(kind).filter(function(m){return f.type==='cancelled'||!m.cancelled}).reduce(function(rows,m){var x=m.type==='Sale'?phSaleInfo(m,al):null;(m.lines||[]).forEach(function(l){rows.push([m.no,m.date,m.type,phPartyName(m),l.name,l.qty,l.rate,l.mrp,l.discPct,l.gst,l.taxable,l.tax,l.total,m.total].concat(kind==='out'?[x?x.paid:'',x?Math.max(0,x.bal):'']:[]))});return rows},[]))));
   };
 }
 function phFiltered(kind){
   var f=phListF[kind], q=norm(f.q);
-  return activeVouchers('phMoves').filter(function(m){
+  return S.phMoves.slice().filter(function(m){
     if(m.kind!==kind) return false;
-    if(f.type&&m.type!==f.type) return false;
+    if(f.type==='cancelled'?!m.cancelled:(f.type&&m.type!==f.type)) return false;
     if(f.from&&m.date<f.from) return false;
     if(f.to&&m.date>f.to) return false;
     if(q&&norm(m.no+' '+phPartyName(m)+' '+(m.supplierBillNo||'')+' '+(m.lines||[]).map(function(l){return l.name}).join(' ')).indexOf(q)<0) return false;
     return true;
-  }).sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||(b.createdAt||'').localeCompare(a.createdAt||'')});
+  }).sort(sortInvNo);
 }
 function phListUpdate(kind){
   var b=$('#body',work); if(!b) return;
@@ -3476,10 +3483,12 @@ function phListUpdate(kind){
   var al=phAllocate(), T=0;
   b.innerHTML='<div class="tbl"><table><thead><tr><th>Number</th><th>Date</th><th>Type</th><th>'+(kind==='in'?'Supplier / client':'Client / customer')+'</th><th class="num">Items</th><th class="num">Total</th>'+(kind==='out'?'<th>Payment</th>':'')+'<th></th></tr></thead><tbody>'+
     list.map(function(m){if(!m.cancelled)T+=+m.total||0;var x=m.type==='Sale'?phSaleInfo(m,al):null;
-      return '<tr><td class="nowrap"><button class="link" data-pm="'+esc(m.id)+'">'+esc(m.no)+'</button>'+(m.supplierBillNo?'<div class="sub">Bill '+esc(m.supplierBillNo)+'</div>':'')+(m.billFile&&m.billFile.id?' <a class="btn sm" href="'+esc(blobUrl(m.billFile.id,m.billFile.type))+'" target="_blank" rel="noopener" title="View supplier bill" aria-label="View supplier bill">'+EYE+'</a>':'')+'</td><td class="nowrap">'+fmtDate(m.date)+'</td><td><span class="pill '+PH_TYPE_PILL[m.type]+'">'+esc(m.type)+'</span></td><td>'+esc(phPartyName(m)||'—')+'</td><td class="num">'+(m.lines||[]).length+'</td><td class="num">'+money(m.total)+'</td>'+
+      var cx=!!m.cancelled;
+      return '<tr'+(cx?' class="inv-cx"':'')+'><td class="nowrap"><button class="link" data-pm="'+esc(m.id)+'">'+esc(m.no)+'</button>'+(m.supplierBillNo?'<div class="sub">Bill '+esc(m.supplierBillNo)+'</div>':'')+(m.billFile&&m.billFile.id?' <a class="btn sm" href="'+esc(blobUrl(m.billFile.id,m.billFile.type))+'" target="_blank" rel="noopener" title="View supplier bill" aria-label="View supplier bill">'+EYE+'</a>':'')+'</td><td class="nowrap">'+fmtDate(m.date)+'</td><td><span class="pill '+PH_TYPE_PILL[m.type]+'">'+esc(m.type)+'</span></td><td>'+esc(phPartyName(m)||'—')+'</td><td class="num">'+(m.lines||[]).length+'</td><td class="num">'+(cx?'<s>'+money(m.total)+'</s>':money(m.total))+'</td>'+
+        (cx?(kind==='out'?'<td>'+statusPill('cancelled')+'</td>':'')+'<td><div class="row-acts"><button class="btn sm" data-pm="'+esc(m.id)+'" aria-label="View '+esc(m.no)+'">'+EYE+' View</button>'+(kind==='in'?' '+statusPill('cancelled'):'')+'</div></td></tr>':
         (kind==='out'?'<td>'+(x?statusPill(x.status)+(x.bal>0.004?' <span class="sub">'+money(x.bal)+' due</span>':''):'<span class="sub">—</span>')+'</td>':'')+
-        '<td><div class="row-acts">'+waRowBtn('phsale',m.id,m.type==='Sale'&&!!m.clientId&&!m.cancelled,'Send invoice on WhatsApp')+''+(x&&x.bal>0.004&&m.clientId?'<button class="btn sm w" data-phpay="'+esc(m.id)+'">Record payment</button>':'')+'<button class="btn sm w" data-pedit="'+esc(m.id)+'">Edit</button><button class="btn sm danger w" data-pdel="'+esc(m.id)+'">Delete</button></div></td></tr>'}).join('')+
-    '</tbody><tfoot><tr><td colspan="5">Total</td><td class="num">'+money(T)+'</td>'+(kind==='out'?'<td></td>':'')+'<td></td></tr></tfoot></table></div>'+'<p class="hint">'+countOf(list.length,all.length,'entries')+'</p>';
+        '<td><div class="row-acts">'+waRowBtn('phsale',m.id,m.type==='Sale'&&!!m.clientId&&!m.cancelled,'Send invoice on WhatsApp')+''+(x&&x.bal>0.004&&m.clientId?'<button class="btn sm w" data-phpay="'+esc(m.id)+'">Record payment</button>':'')+'<button class="btn sm w" data-pedit="'+esc(m.id)+'">Edit</button><button class="btn sm danger w" data-pdel="'+esc(m.id)+'">Delete</button></div></td></tr>')}).join('')+
+    '</tbody><tfoot><tr><td colspan="5">Total</td><td class="num">'+money(T)+'</td>'+(kind==='out'?'<td></td>':'')+'<td></td></tr></tfoot></table></div>'+'<p class="hint">'+cxCount(list,all.length,'entries')+'</p>';
   $$('[data-pedit]',b).forEach(function(x){x.onclick=function(){phEdit(x.dataset.pedit)}});
   $$('[data-pdel]',b).forEach(function(x){x.onclick=function(){phDelete(x.dataset.pdel)}});
 }
@@ -3501,7 +3510,7 @@ function phViewMove(id,fallback){
     var recs=sale?allReceipts().filter(function(r){return r.saleId===id}).sort(function(a,b){return (a.date||'').localeCompare(b.date||'')}):[];
     var linked=r2(recs.reduce(function(s2,r){return s2+(+r.amount||0)},0)), fromAdv=sale?r2(x.paid-Math.min(linked,x.paid)):0;
     var cols=t==='Purchase'?['Item','Qty','Rate','MRP','GST','Amount']:(sale||t==='Return'?['Item','Qty','Rate','Discount','Amount before GST','GST','Amount']:['Item','Qty','Cost rate','MRP','',/Issue$/.test(t)?'Issued at cost':'Loss at cost']);
-    m0.innerHTML='<h2>'+esc(t)+' '+esc(m.no)+'</h2><div class="doc-head"><dl class="kv"><dt>Date</dt><dd>'+fmtDate(m.date)+'</dd>'+(phPartyName(m)?'<dt>'+(t==='Purchase'?'Supplier':'Client')+'</dt><dd><strong>'+esc(phPartyName(m))+'</strong></dd>':'')+(m.billFile&&m.billFile.id?'<dt>Bill copy</dt><dd><a href="'+esc(blobUrl(m.billFile.id,m.billFile.type))+'" target="_blank" rel="noopener">'+EYE+' View supplier bill</a></dd>':'')+(t==='Purchase'?(function(){var bb=phBillBal(m);return bb?'<dt>Paid</dt><dd>'+money(bb.paid)+(bb.bal>0.004?' · <span class="due">due '+money(bb.bal)+'</span>':' · <span class="pill paid">Paid</span>')+'</dd>':''})():'')+(m.supplierBillNo?'<dt>Supplier bill</dt><dd>'+esc(m.supplierBillNo)+'</dd>':'')+(m.saleNo?'<dt>Against sale</dt><dd>'+esc(m.saleNo)+'</dd>':'')+'</dl>'+
+    m0.innerHTML='<h2>'+esc(t)+' '+esc(m.no)+'</h2><div class="doc-head"><dl class="kv"><dt>Date</dt><dd>'+fmtDate(m.date)+'</dd>'+(phPartyName(m)?'<dt>'+(t==='Purchase'?'Supplier':'Client')+'</dt><dd><strong>'+esc(phPartyName(m))+'</strong></dd>':'')+(m.billFile&&m.billFile.id?'<dt>Bill copy</dt><dd><a href="'+esc(blobUrl(m.billFile.id,m.billFile.type))+'" target="_blank" rel="noopener">'+EYE+' View supplier bill</a></dd>':'')+(t==='Purchase'?(function(){var bb=phBillBal(m);return bb?'<dt>Paid</dt><dd>'+money(bb.paid)+(bb.bal>0.004?' · <span class="due">due '+money(bb.bal)+'</span>':' · <span class="pill paid">Paid</span>')+'</dd>':''})():'')+(m.supplierBillNo?'<dt>Supplier bill</dt><dd>'+esc(m.supplierBillNo)+'</dd>':'')+(m.saleNo?'<dt>Against sale</dt><dd>'+esc(m.saleNo)+'</dd>':'')+cxReason(m)+'</dl>'+
       '<div style="text-align:right">'+(sale?statusPill(x.status):'<span class="pill '+PH_TYPE_PILL[t]+'">'+esc(t)+'</span>')+'<div class="big" style="margin-top:6px">'+money(m.total)+'</div>'+(sale&&x.bal>0.004?'<div class="due">Balance '+money(x.bal)+'</div>':'')+'</div></div>'+
       '<div class="tbl"><table><thead><tr>'+cols.map(function(c,ix){return '<th'+(ix>=1?' class="num"':'')+'>'+c+'</th>'}).join('')+'</tr></thead><tbody>'+
       (m.lines||[]).map(function(l){return '<tr><td>'+esc(l.name)+'</td><td class="num">'+l.qty+'</td><td class="num">'+money(l.rate)+'</td><td class="num">'+(t==='Purchase'?money(l.mrp):(sale||t==='Return'?money(l.disc)+(l.discPct?' <span class="sub">('+esc(pctFmt(l.discPct))+'%)</span>':'')+'</td><td class="num">'+money(l.taxable):(l.mrp?money(l.mrp):'—')))+'</td><td class="num">'+(t==='Expiry'||t==='Damage'?'':esc(l.gst)+'%'+(sale||t==='Return'?' <span class="sub">'+money(l.tax)+'</span>':''))+'</td><td class="num">'+money(l.total)+'</td></tr>'}).join('')+
@@ -4923,25 +4932,25 @@ SECTIONS['ae-invoices']={
 };
 function aiFiltered(al){
   var q=norm(aiF.q); al=al||allocate();
-  return activeVouchers('aeInvoices').filter(function(v){
+  return S.aeInvoices.slice().filter(function(v){
     if(aiF.from&&v.date<aiF.from) return false;
     if(aiF.to&&v.date>aiF.to) return false;
     if(aiF.status&&billInfo({id:v.id,total:+v.total||0,cancelled:v.cancelled},al).status!==aiF.status) return false;
     if(q&&norm(v.no+' '+v.clientName+' '+(v.clientPhone||'')+' '+(v.lines||[]).map(function(l){return l.name+' '+(l.ref||'')}).join(' ')).indexOf(q)<0) return false;
     return true;
-  }).sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||(+b.seq||0)-(+a.seq||0)});
+  }).sort(sortInvNo);
 }
 function aiListMount(){
   work.innerHTML=head('Invoices','<button class="btn" id="ai-export">Export CSV</button><button class="btn primary w" id="ai-new">'+PLUS+' New invoice</button>')+
     '<div class="toolbar"><div class="field grow"><label for="ai-q">Search</label><input type="search" id="ai-q" placeholder="Number, client, procedure or reference" value="'+esc(aiF.q)+'"></div>'+
-    '<div class="field"><label for="ai-st">Status</label><select id="ai-st">'+optList([['','All'],['unpaid','Unpaid'],['partial','Part paid'],['paid','Paid']],aiF.status)+'</select></div>'+dateFilters('ai',aiF)+'</div><div id="body"></div>';
+    '<div class="field"><label for="ai-st">Status</label><select id="ai-st">'+optList([['','All'],['unpaid','Unpaid'],['partial','Part paid'],['paid','Paid'],['cancelled','Cancelled']],aiF.status)+'</select></div>'+dateFilters('ai',aiF)+'</div><div id="body"></div>';
   var up=function(){aiListUpdate();bindCommon()};
   $('#ai-q').oninput=function(e){aiF.q=e.target.value;up()};
   $('#ai-st').onchange=function(e){aiF.status=e.target.value;up()};
   $('#ai-from').onchange=function(e){aiF.from=e.target.value;up()};
   $('#ai-to').onchange=function(e){aiF.to=e.target.value;up()};
   $('#ai-new').onclick=function(){aiOpenForm(null)};
-  $('#ai-export').onclick=function(){var al=allocate();saveFile('aesthetics-invoices-'+todayStr()+'.csv',csv([['Number','Date','Client','Phone','Items','Amount','Discount','Taxable','GST','Other charges','GST on other charges','Round off','Total','Paid','Balance']].concat(aiFiltered(al).map(function(v){var x=billInfo({id:v.id,total:+v.total||0,cancelled:v.cancelled},al);return [v.no,v.date,v.clientName,v.clientPhone||'',(v.lines||[]).map(function(l){return l.name+' x'+l.qty+(l.ref?' ('+l.ref+')':'')}).join('; '),v.amount,v.discount,v.net,v.tax,v.other||0,v.otherTax||0,v.roundOff||0,v.total,x.paid,x.bal]}))))};
+  $('#ai-export').onclick=function(){var al=allocate();saveFile('aesthetics-invoices-'+todayStr()+'.csv',csv([['Number','Date','Client','Phone','Items','Amount','Discount','Taxable','GST','Other charges','GST on other charges','Round off','Total','Paid','Balance']].concat(aiFiltered(al).filter(function(v){return aiF.status==='cancelled'||!v.cancelled}).map(function(v){var x=billInfo({id:v.id,total:+v.total||0,cancelled:v.cancelled},al);return [v.no,v.date,v.clientName,v.clientPhone||'',(v.lines||[]).map(function(l){return l.name+' x'+l.qty+(l.ref?' ('+l.ref+')':'')}).join('; '),v.amount,v.discount,v.net,v.tax,v.other||0,v.otherTax||0,v.roundOff||0,v.total,x.paid,x.bal]}))))};
 }
 function aiListUpdate(){
   var b=$('#body',work); if(!b) return;
@@ -4953,10 +4962,11 @@ function aiListUpdate(){
   b.innerHTML='<div class="tbl"><table><thead><tr><th>Number</th><th>Date</th><th>Client</th><th>Items</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th></th></tr></thead><tbody>'+
     list.map(function(v){var x=billInfo({id:v.id,total:+v.total||0,cancelled:v.cancelled},al);if(!v.cancelled)T+=+v.total||0;P+=x.paid;B+=Math.max(0,x.bal);
       var names=(v.lines||[]).map(function(l){return l.name}), uniq=names.filter(function(n,i){return names.indexOf(n)===i});
-      return '<tr><td class="nowrap"><button class="link" data-aeinv="'+esc(v.id)+'">'+esc(v.no)+'</button></td><td class="nowrap">'+fmtDate(v.date)+'</td><td><button class="link" style="color:inherit;font-weight:500" data-client-view="'+esc(v.clientId)+'">'+esc(v.clientName)+'</button><div class="sub">'+esc(v.clientPhone||'')+'</div></td>'+
-      '<td>'+esc(uniq.slice(0,2).join(', ')+(uniq.length>2?' +'+(uniq.length-2)+' more':''))+'</td><td class="num">'+money(v.total)+'</td><td class="num">'+money(x.paid)+'</td><td class="num'+(x.bal>0.004?' due':'')+'">'+money(Math.max(0,x.bal))+'</td><td>'+statusPill(x.status)+'</td>'+
-      '<td><div class="row-acts">'+waRowBtn('aeinv',v.id,!v.cancelled,'Send invoice on WhatsApp')+''+(x.bal>0.004&&!readOnly?'<button class="btn sm w" data-aipay="'+esc(v.id)+'">Record payment</button>':'')+'<button class="btn sm" data-aipdf="'+esc(v.id)+'">'+EYE+' View PDF</button>'+(readOnly?'':'<button class="btn sm w" data-aiedit="'+esc(v.id)+'">Edit</button><button class="btn sm danger w" data-aidel="'+esc(v.id)+'">Delete</button>')+'</div></td></tr>'}).join('')+
-    '</tbody><tfoot><tr><td colspan="4">Total</td><td class="num">'+money(T)+'</td><td class="num">'+money(P)+'</td><td class="num">'+money(B)+'</td><td colspan="2"></td></tr></tfoot></table></div><p class="hint">'+countOf(list.length,activeVouchers('aeInvoices').length,'invoices')+'</p>';
+      var cx=!!v.cancelled;
+      return '<tr'+(cx?' class="inv-cx"':'')+'><td class="nowrap"><button class="link" data-aeinv="'+esc(v.id)+'">'+esc(v.no)+'</button></td><td class="nowrap">'+fmtDate(v.date)+'</td><td><button class="link" style="color:inherit;font-weight:500" data-client-view="'+esc(v.clientId)+'">'+esc(v.clientName)+'</button><div class="sub">'+esc(v.clientPhone||'')+'</div></td>'+
+      '<td>'+esc(uniq.slice(0,2).join(', ')+(uniq.length>2?' +'+(uniq.length-2)+' more':''))+'</td>'+(cx?'<td class="num"><s>'+money(v.total)+'</s></td><td class="num">—</td><td class="num">—</td>':'<td class="num">'+money(v.total)+'</td><td class="num">'+money(x.paid)+'</td><td class="num'+(x.bal>0.004?' due':'')+'">'+money(Math.max(0,x.bal))+'</td>')+'<td>'+statusPill(x.status)+'</td>'+
+      '<td><div class="row-acts">'+(cx?'<button class="btn sm" data-aeinv="'+esc(v.id)+'" aria-label="View '+esc(v.no)+'">'+EYE+' View</button>':waRowBtn('aeinv',v.id,true,'Send invoice on WhatsApp')+''+(x.bal>0.004&&!readOnly?'<button class="btn sm w" data-aipay="'+esc(v.id)+'">Record payment</button>':'')+'<button class="btn sm" data-aipdf="'+esc(v.id)+'">'+EYE+' View PDF</button>')+(readOnly||cx?'':'<button class="btn sm w" data-aiedit="'+esc(v.id)+'">Edit</button><button class="btn sm danger w" data-aidel="'+esc(v.id)+'">Delete</button>')+'</div></td></tr>'}).join('')+
+    '</tbody><tfoot><tr><td colspan="4">Total</td><td class="num">'+money(T)+'</td><td class="num">'+money(P)+'</td><td class="num">'+money(B)+'</td><td colspan="2"></td></tr></tfoot></table></div><p class="hint">'+cxCount(list,activeVouchers('aeInvoices').length,'invoices')+'</p>';
   $$('[data-aipay]',b).forEach(function(x){x.onclick=function(){var v=aeInvById(x.dataset.aipay);recordPayment(x.dataset.aipay,v&&v.clientId)}});
   $$('[data-aipdf]',b).forEach(function(x){x.onclick=function(){aiPdf(aeInvById(x.dataset.aipdf))}});
   $$('[data-aiedit]',b).forEach(function(x){x.onclick=function(){aiEdit(x.dataset.aiedit)}});
@@ -5149,7 +5159,7 @@ function viewAeInv(id,fallback){
   var render=function(m){
     var v=aeInvById(id)||fallback; if(!v){closeModal();return}
     var al=allocate(), R=aiReceipts(v,al), x=R.x, g=gstSplit(r2((+v.tax||0)+(+v.otherTax||0)));
-    m.innerHTML='<h2>Invoice '+esc(v.no)+'</h2><div class="doc-head"><dl class="kv"><dt>Client</dt><dd><strong>'+esc(v.clientName)+'</strong> '+esc(v.clientPhone||'')+'</dd><dt>Date</dt><dd>'+fmtDate(v.date)+'</dd></dl><div style="text-align:right">'+statusPill(x.status)+'<div class="big" style="margin-top:6px">'+money(v.total)+'</div>'+(x.bal>0.004?'<div class="due">Balance '+money(x.bal)+'</div>':'')+'</div></div>'+
+    m.innerHTML='<h2>Invoice '+esc(v.no)+'</h2><div class="doc-head"><dl class="kv"><dt>Client</dt><dd><strong>'+esc(v.clientName)+'</strong> '+esc(v.clientPhone||'')+'</dd><dt>Date</dt><dd>'+fmtDate(v.date)+'</dd>'+cxReason(v)+'</dl><div style="text-align:right">'+statusPill(x.status)+'<div class="big" style="margin-top:6px">'+money(v.total)+'</div>'+(x.bal>0.004?'<div class="due">Balance '+money(x.bal)+'</div>':'')+'</div></div>'+
       '<div class="tbl"><table><thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Discount</th><th class="num">After discount</th><th class="num">GST</th><th class="num">Total</th></tr></thead><tbody>'+
       (v.lines||[]).map(function(l){return '<tr><td>'+esc(l.name)+(l.ref?'<div class="sub">'+esc(l.ref)+'</div>':'')+'</td><td class="num">'+l.qty+'</td><td class="num">'+money(l.rate)+'</td><td class="num">'+money(l.disc)+(l.discPct?' <span class="sub">('+esc(pctFmt(l.discPct))+'%)</span>':'')+'</td><td class="num">'+money(l.net)+'</td><td class="num">'+money(l.tax)+' <span class="sub">('+l.gst+'%)</span></td><td class="num">'+money(l.total)+'</td></tr>'}).join('')+
       '</tbody></table></div><div class="form-bottom" style="margin-top:12px"><div><div class="field" style="margin-top:8px"><label>Payments</label>'+
@@ -5624,22 +5634,24 @@ function qtBook(q){
 }
 function qtFiltered(){
   var q=norm(qtF.q);
-  return activeVouchers('aeQuotes').filter(function(x){
+  return S.aeQuotes.slice().filter(function(x){
+    if(qtF.st==='cancelled'&&!x.cancelled) return false;
     if(qtF.from&&x.date<qtF.from) return false;
     if(qtF.to&&x.date>qtF.to) return false;
     if(q&&norm(x.no+' '+x.clientName+' '+(x.clientPhone||'')+' '+(x.conNo||'')+' '+(x.lines||[]).map(function(l){return l.name}).join(' ')).indexOf(q)<0) return false;
     return true;
-  }).sort(function(a,b){return (b.date||'').localeCompare(a.date||'')||(+b.seq||0)-(+a.seq||0)});
+  }).sort(sortInvNo);
 }
 function qtListMount(){
   work.innerHTML=head('Quotations','<button class="btn" id="qt-export">Export CSV</button><button class="btn primary w" id="qt-new">'+PLUS+' New quotation</button>')+
-    '<div class="toolbar"><div class="field grow"><label for="qt-q">Search</label><input type="search" id="qt-q" placeholder="Number, client, consultation or procedure" value="'+esc(qtF.q)+'"></div>'+dateFilters('qt',qtF)+'</div><div id="body"></div>';
+    '<div class="toolbar"><div class="field grow"><label for="qt-q">Search</label><input type="search" id="qt-q" placeholder="Number, client, consultation or procedure" value="'+esc(qtF.q)+'"></div><div class="field"><label for="qt-st">Status</label><select id="qt-st">'+optList([['','All'],['cancelled','Cancelled']],qtF.st||'')+'</select></div>'+dateFilters('qt',qtF)+'</div><div id="body"></div>';
   var up=function(){qtListUpdate();bindCommon()};
   $('#qt-q').oninput=function(e){qtF.q=e.target.value;up()};
+  $('#qt-st').onchange=function(e){qtF.st=e.target.value;up()};
   $('#qt-from').onchange=function(e){qtF.from=e.target.value;up()};
   $('#qt-to').onchange=function(e){qtF.to=e.target.value;up()};
   $('#qt-new').onclick=function(){qtDraft=qtNew();qtMode='form';go(current)};
-  $('#qt-export').onclick=function(){saveFile('quotations-'+todayStr()+'.csv',csv([['Number','Date','Client','Phone','Consultation','Procedures','Amount','Discount','Amount after discount','GST','Other charges','GST on other charges','Round off','Total']].concat(qtFiltered().map(function(x){return [x.no,x.date,x.clientName,x.clientPhone||'',x.conNo||'',(x.lines||[]).map(function(l){return l.name+' x'+l.sessions}).join('; '),x.amount,x.discount,x.net,x.tax,x.other||0,x.otherTax||0,x.roundOff||0,x.total]}))))};
+  $('#qt-export').onclick=function(){saveFile('quotations-'+todayStr()+'.csv',csv([['Number','Date','Client','Phone','Consultation','Procedures','Amount','Discount','Amount after discount','GST','Other charges','GST on other charges','Round off','Total']].concat(qtFiltered().filter(function(x){return qtF.st==='cancelled'||!x.cancelled}).map(function(x){return [x.no,x.date,x.clientName,x.clientPhone||'',x.conNo||'',(x.lines||[]).map(function(l){return l.name+' x'+l.sessions}).join('; '),x.amount,x.discount,x.net,x.tax,x.other||0,x.otherTax||0,x.roundOff||0,x.total]}))))};
 }
 function qtListUpdate(){
   var b=$('#body',work); if(!b) return;
@@ -5649,9 +5661,9 @@ function qtListUpdate(){
   if(!list.length){b.innerHTML='<div class="empty"><strong>No matches</strong>No quotation matches these filters.</div>';return}
   var T=0;
   b.innerHTML='<div class="tbl"><table><thead><tr><th>Number</th><th>Date</th><th>Client</th><th>Consultation</th><th class="num">Procedures</th><th class="num">Upcoming appointments</th><th>Sessions done</th><th class="num">Total</th><th></th></tr></thead><tbody>'+
-    list.map(function(x){T+=+x.total||0;var pg=qtProgress(x);return '<tr><td class="nowrap"><button class="link" data-qt="'+esc(x.id)+'">'+esc(x.no)+'</button></td><td class="nowrap">'+fmtDate(x.date)+'</td><td><button class="link" style="color:inherit;font-weight:500" data-client-view="'+esc(x.clientId)+'">'+esc(x.clientName)+'</button></td><td class="nowrap">'+(findIn('aeCons',x.conId)?'<button class="link" data-con-open="'+esc(x.conId)+'">'+esc(x.conNo)+'</button>':esc(x.conNo||'—'))+'</td><td class="num">'+(x.lines||[]).length+'</td><td class="num">'+qtUpcoming(x)+'</td><td class="nowrap">'+progBar(pg.done,pg.total)+'</td><td class="num">'+money(x.total)+'</td>'+
-      '<td><div class="row-acts">'+waRowBtn('quote',x.id,true,'Send quotation on WhatsApp')+'<button class="btn sm w" data-qtappt="'+esc(x.id)+'">Appointment</button><button class="btn sm" data-qtpdf="'+esc(x.id)+'">'+EYE+' View PDF</button><button class="btn sm w" data-qtedit="'+esc(x.id)+'">Edit</button><button class="btn sm danger w" data-qtdel="'+esc(x.id)+'">Delete</button></div></td></tr>'}).join('')+
-    '</tbody><tfoot><tr><td colspan="7">Total</td><td class="num">'+money(T)+'</td><td></td></tr></tfoot></table></div><p class="hint">'+countOf(list.length,activeVouchers('aeQuotes').length,'quotations')+'</p>';
+    list.map(function(x){var cx=!!x.cancelled;if(!cx)T+=+x.total||0;var pg=cx?{done:0,total:0}:qtProgress(x);return '<tr'+(cx?' class="inv-cx"':'')+'><td class="nowrap"><button class="link" data-qt="'+esc(x.id)+'">'+esc(x.no)+'</button></td><td class="nowrap">'+fmtDate(x.date)+'</td><td><button class="link" style="color:inherit;font-weight:500" data-client-view="'+esc(x.clientId)+'">'+esc(x.clientName)+'</button></td><td class="nowrap">'+(findIn('aeCons',x.conId)?'<button class="link" data-con-open="'+esc(x.conId)+'">'+esc(x.conNo)+'</button>':esc(x.conNo||'—'))+'</td><td class="num">'+(x.lines||[]).length+'</td><td class="num">'+(cx?'—':qtUpcoming(x))+'</td><td class="nowrap">'+(cx?statusPill('cancelled'):progBar(pg.done,pg.total))+'</td><td class="num">'+(cx?'<s>'+money(x.total)+'</s>':money(x.total))+'</td>'+
+      '<td><div class="row-acts">'+(cx?'<button class="btn sm" data-qt="'+esc(x.id)+'" aria-label="View '+esc(x.no)+'">'+EYE+' View</button>':waRowBtn('quote',x.id,true,'Send quotation on WhatsApp')+'<button class="btn sm w" data-qtappt="'+esc(x.id)+'">Appointment</button><button class="btn sm" data-qtpdf="'+esc(x.id)+'">'+EYE+' View PDF</button><button class="btn sm w" data-qtedit="'+esc(x.id)+'">Edit</button><button class="btn sm danger w" data-qtdel="'+esc(x.id)+'">Delete</button>')+'</div></td></tr>'}).join('')+
+    '</tbody><tfoot><tr><td colspan="7">Total</td><td class="num">'+money(T)+'</td><td></td></tr></tfoot></table></div><p class="hint">'+cxCount(list,activeVouchers('aeQuotes').length,'quotations')+'</p>';
   $$('[data-qt]',b).forEach(function(x){x.onclick=function(){viewQt(x.dataset.qt)}});
   $$('[data-con-open]',b).forEach(function(x){x.onclick=function(){viewCon(x.dataset.conOpen)}});
   $$('[data-qtpdf]',b).forEach(function(x){x.onclick=function(){qtPdf(findIn('aeQuotes',x.dataset.qtpdf))}});
@@ -5812,7 +5824,7 @@ function qtSave(){
 function viewQt(id,fallback){
   var render=function(m){
     var q=findIn('aeQuotes',id)||fallback; if(!q){closeModal();return}
-    m.innerHTML='<h2>Quotation '+esc(q.no)+'</h2><div class="doc-head"><dl class="kv"><dt>Client</dt><dd><strong>'+esc(q.clientName)+'</strong> '+esc(q.clientPhone||'')+'</dd><dt>Date</dt><dd>'+fmtDate(q.date)+'</dd><dt>Consultation</dt><dd>'+esc(q.conNo||'—')+'</dd><dt>Doctor</dt><dd>'+esc(q.doctor||'—')+'</dd></dl><div style="text-align:right"><div class="big">'+money(q.total)+'</div></div></div>'+
+    m.innerHTML='<h2>Quotation '+esc(q.no)+'</h2><div class="doc-head"><dl class="kv"><dt>Client</dt><dd><strong>'+esc(q.clientName)+'</strong> '+esc(q.clientPhone||'')+'</dd><dt>Date</dt><dd>'+fmtDate(q.date)+'</dd><dt>Consultation</dt><dd>'+esc(q.conNo||'—')+'</dd><dt>Doctor</dt><dd>'+esc(q.doctor||'—')+'</dd>'+cxReason(q)+'</dl><div style="text-align:right">'+(q.cancelled?statusPill('cancelled'):'')+'<div class="big"'+(q.cancelled?' style="margin-top:6px"':'')+'>'+money(q.total)+'</div></div></div>'+
       '<div class="tbl"><table><thead><tr><th>Procedure</th><th class="num">'+((q.lines||[]).some(qlPU)?'Qty':'Sessions')+'</th><th class="num">Rate</th><th class="num">Amount</th><th class="num">Discount</th><th class="num">After discount</th><th class="num">GST</th><th class="num">Total</th></tr></thead><tbody>'+
       (q.lines||[]).map(function(l){return '<tr><td>'+esc(l.name)+'</td><td class="num">'+esc(qlQtyText(l))+'</td><td class="num">'+money(l.rate)+(qlPU(l)?' <span class="sub">/ '+esc(qlUnit(l).replace(/s$/,''))+'</span>':'')+'</td><td class="num">'+money(l.amount)+'</td><td class="num">'+money(l.disc)+(l.discPct?' <span class="sub">('+esc(pctFmt(l.discPct))+'%)</span>':'')+'</td><td class="num">'+money(l.net)+'</td><td class="num">'+money(l.tax)+' <span class="sub">('+l.gst+'%)</span></td><td class="num">'+money(l.total)+'</td></tr>'}).join('')+
       '</tbody></table></div>'+
@@ -5830,6 +5842,7 @@ function viewQt(id,fallback){
     m.querySelector('[data-x]').onclick=closeModal;
     m.querySelector('[data-dl]').onclick=function(){qtPdf(q)};
     m.querySelector('[data-edit]').onclick=function(){qtEdit(id)};
+    if(q.cancelled) $$('[data-qbook],[data-edit]',m).forEach(function(b){b.remove()});
     $$('[data-qbook]',m).forEach(function(b){b.onclick=function(){var i=+b.dataset.qbook,l=q.lines[i],st=qtLineStats(q,i);editAppt(null,{type:'Procedure',clientId:q.clientId,clientName:q.clientName,procedureId:l.procId,procedureName:l.name,quoteId:q.id,quoteLineId:st.key,staffIds:qtStaff(q,st.key)})}});
     $$('[data-qsess]',m).forEach(function(b){b.onclick=function(){var i=+b.dataset.qsess,st=qtLineStats(q,i),h=m.querySelector('#qv-hist');
       var ap=st.appts.slice().sort(function(x,y){return (x.date||'').localeCompare(y.date||'')||toMin(apFrom(x))-toMin(apFrom(y))});
