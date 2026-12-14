@@ -2500,7 +2500,7 @@ SECTIONS.invoices={
           '<td><div class="row-acts">'+(cx?'':waRowBtn('inv',i.id,true,'Send invoice on WhatsApp'))+'<button class="btn sm" data-ipdf="'+esc(i.id)+'" aria-label="View PDF of '+esc(i.no)+'" title="View PDF">'+EYE+'</button>'+(x.bal>0.004?'<button class="btn sm w" data-pay="'+esc(i.id)+'">Record payment</button>':'')+(i.cancelled?'':'<button class="btn sm w" data-edit="'+esc(i.id)+'">Edit</button><button class="btn sm danger w" data-del="'+esc(i.id)+'">Delete</button>')+'</div></td></tr>'}).join('')+
       '</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">'+money(T.total)+'</td><td class="num">'+money(T.paid)+'</td><td class="num">'+money(T.bal)+'</td><td colspan="2"></td></tr></tfoot></table></div>'+'<p class="hint">'+countOf(list.filter(function(i){return !i.cancelled}).length,activeVouchers('invoices').length,'invoices')+(list.some(function(i){return i.cancelled})?' · '+list.filter(function(i){return i.cancelled}).length+' cancelled (not counted in totals)':'')+'</p>';
     $$('[data-edit]',b).forEach(function(x){x.onclick=function(){editInvoice(x.dataset.edit)}});
-    $$('[data-ipdf]',b).forEach(function(x){x.onclick=function(){viewInvoice(x.dataset.ipdf);var d=$('#modal [data-dl]');if(d)d.click()}});
+    $$('[data-ipdf]',b).forEach(function(x){x.onclick=function(){var iv=invById(x.dataset.ipdf);viewInvoice(x.dataset.ipdf);if(iv&&iv.cancelled)return;var d=$('#modal [data-dl]');if(d)d.click()}});
     $$('[data-del]',b).forEach(function(x){x.onclick=function(){deleteInvoice(x.dataset.del)}});
   }
 };
