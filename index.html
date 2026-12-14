@@ -226,7 +226,9 @@ button[type=submit]:disabled::after,.btn.busy::after{content:"";position:absolut
 .btn:not(.primary).busy::after,button[type=submit]:not(.primary):disabled::after{border-color:var(--ink) var(--ink) var(--ink) transparent}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){button[type=submit]:disabled::after,.btn.busy::after{animation-duration:2s}}
-.pill.cancelled{background:transparent;color:var(--m6);border:1px solid var(--m6)}.cx-note{margin:12px 0 0;padding:10px 12px;border:1px solid var(--m6);border-radius:10px;color:var(--m6)}.cx-note div{color:var(--ink);margin-top:2px}
+.pill.cancelled{background:transparent;color:var(--m6);border:1px solid var(--m6)}
+tr.inv-cx>td{background:#fde2e1}tr.inv-cx .link{color:#b42318}tr.inv-cx s{color:#8a2a22}tr.inv-cx .pill.cancelled{background:#b42318;color:#fff;border-color:#b42318}.cx-why{color:#8a2a22}
+[data-theme="dark"] tr.inv-cx>td{background:#4a1f1d}[data-theme="dark"] tr.inv-cx .link,[data-theme="dark"] tr.inv-cx s,[data-theme="dark"] .cx-why{color:#ffb4ab}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) tr.inv-cx>td{background:#4a1f1d}:root:not([data-theme="light"]) tr.inv-cx .link,:root:not([data-theme="light"]) tr.inv-cx s,:root:not([data-theme="light"]) .cx-why{color:#ffb4ab}}.cx-note{margin:12px 0 0;padding:10px 12px;border:1px solid var(--m6);border-radius:10px;color:var(--m6)}.cx-note div{color:var(--ink);margin-top:2px}
 .cons-ro{padding:3px 0}
 .stack{display:grid;gap:16px;align-content:start;min-width:0}
 .panel{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
@@ -2468,7 +2470,7 @@ SECTIONS.invoices={
     $('#i-export').onclick=function(){
       if(invF.view==='red'){saveFile('spa-redemptions-'+todayStr()+'.csv',csv([['Slip','Date','Client','Phone','Package','Plan','Services','Used (before GST)','Balance after','Tax invoice']].concat(filteredRedemptions().map(function(r){return [r.no,r.date,r.clientName,r.clientPhone||'',r.memNo,r.memPlan||'',(r.items||[]).map(function(it){return it.name+' x'+it.qty}).join('; '),r.worth,r.balAfter,r.invoiceNo||'']}))));return}
       var pm=paidMap();
-      saveFile('spa-invoices-'+todayStr()+'.csv',csv([['Invoice','Date','Client','Phone','Services','Subtotal','Discount','Taxable','GST','Total','Paid','Balance','Status']].concat(filteredInvoices().map(function(i){var x=invInfo(i,pm);return [i.no,i.date,i.clientName,i.clientPhone,(i.items||[]).map(function(it){return it.name+' x'+it.qty}).join('; '),i.subtotal,i.discount,i.taxable,i.tax,i.total,x.paid,Math.max(0,x.bal),x.status]}))));
+      saveFile('spa-invoices-'+todayStr()+'.csv',csv([['Invoice','Date','Client','Phone','Services','Subtotal','Discount','Taxable','GST','Total','Paid','Balance','Status']].concat(filteredInvoices().filter(function(i){return invF.status==='cancelled'||!i.cancelled}).map(function(i){var x=invInfo(i,pm);return [i.no,i.date,i.clientName,i.clientPhone,(i.items||[]).map(function(it){return it.name+' x'+it.qty}).join('; '),i.subtotal,i.discount,i.taxable,i.tax,i.total,x.paid,Math.max(0,x.bal),x.status]}))));
     };
   },
   update:function(){
@@ -2492,9 +2494,11 @@ SECTIONS.invoices={
     var T={total:0,paid:0,bal:0};
     b.innerHTML='<div class="tbl"><table><thead><tr><th>Invoice</th><th>Date</th><th>Client</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th></th></tr></thead><tbody>'+
       list.map(function(i){var x=invInfo(i,pm),hasR=x.paid>0;if(!i.cancelled)T.total+=+i.total||0;T.paid+=x.paid;T.bal+=Math.max(0,x.bal);
-        return '<tr><td class="nowrap"><button class="link" data-inv="'+esc(i.id)+'">'+esc(i.no)+'</button></td><td class="nowrap">'+fmtDate(i.date)+'</td><td><button class="link" style="color:inherit;font-weight:500" data-client-view="'+esc(i.clientId)+'">'+esc(i.clientName)+'</button></td><td class="num">'+money(i.total)+'</td><td class="num">'+money(x.paid)+'</td><td class="num'+(x.bal>0.004?' due':'')+'">'+money(Math.max(0,x.bal))+'</td><td>'+statusPill(x.status)+'</td>'+
-          '<td><div class="row-acts">'+waRowBtn('inv',i.id,!i.cancelled,'Send invoice on WhatsApp')+'<button class="btn sm" data-ipdf="'+esc(i.id)+'" aria-label="View PDF of '+esc(i.no)+'" title="View PDF">'+EYE+'</button>'+(x.bal>0.004?'<button class="btn sm w" data-pay="'+esc(i.id)+'">Record payment</button>':'')+(i.cancelled?'':'<button class="btn sm w" data-edit="'+esc(i.id)+'">Edit</button><button class="btn sm danger w" data-del="'+esc(i.id)+'">Delete</button>')+'</div></td></tr>'}).join('')+
-      '</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">'+money(T.total)+'</td><td class="num">'+money(T.paid)+'</td><td class="num">'+money(T.bal)+'</td><td colspan="2"></td></tr></tfoot></table></div>'+'<p class="hint">'+countOf(list.length,activeVouchers('invoices').length,'invoices')+'</p>';
+        var cx=!!i.cancelled;
+        return '<tr'+(cx?' class="inv-cx"':'')+'><td class="nowrap"><button class="link" data-inv="'+esc(i.id)+'">'+esc(i.no)+'</button></td><td class="nowrap">'+fmtDate(i.date)+'</td><td><button class="link" style="color:inherit;font-weight:500" data-client-view="'+esc(i.clientId)+'">'+esc(i.clientName)+'</button>'+(cx&&i.cancelReason?'<div class="sub cx-why">Cancelled: '+esc(i.cancelReason)+'</div>':'')+'</td>'+
+          (cx?'<td class="num"><s>'+money(i.total)+'</s></td><td class="num">—</td><td class="num">—</td>':'<td class="num">'+money(i.total)+'</td><td class="num">'+money(x.paid)+'</td><td class="num'+(x.bal>0.004?' due':'')+'">'+money(Math.max(0,x.bal))+'</td>')+'<td>'+statusPill(x.status)+'</td>'+
+          '<td><div class="row-acts">'+(cx?'':waRowBtn('inv',i.id,true,'Send invoice on WhatsApp'))+'<button class="btn sm" data-ipdf="'+esc(i.id)+'" aria-label="View PDF of '+esc(i.no)+'" title="View PDF">'+EYE+'</button>'+(x.bal>0.004?'<button class="btn sm w" data-pay="'+esc(i.id)+'">Record payment</button>':'')+(i.cancelled?'':'<button class="btn sm w" data-edit="'+esc(i.id)+'">Edit</button><button class="btn sm danger w" data-del="'+esc(i.id)+'">Delete</button>')+'</div></td></tr>'}).join('')+
+      '</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">'+money(T.total)+'</td><td class="num">'+money(T.paid)+'</td><td class="num">'+money(T.bal)+'</td><td colspan="2"></td></tr></tfoot></table></div>'+'<p class="hint">'+countOf(list.filter(function(i){return !i.cancelled}).length,activeVouchers('invoices').length,'invoices')+(list.some(function(i){return i.cancelled})?' · '+list.filter(function(i){return i.cancelled}).length+' cancelled (not counted in totals)':'')+'</p>';
     $$('[data-edit]',b).forEach(function(x){x.onclick=function(){editInvoice(x.dataset.edit)}});
     $$('[data-ipdf]',b).forEach(function(x){x.onclick=function(){viewInvoice(x.dataset.ipdf);var d=$('#modal [data-dl]');if(d)d.click()}});
     $$('[data-del]',b).forEach(function(x){x.onclick=function(){deleteInvoice(x.dataset.del)}});
@@ -2511,7 +2515,7 @@ function filteredRedemptions(){
 }
 function filteredInvoices(){
   var pm=paidMap(), q=norm(invF.q);
-  return (invF.status==='cancelled'?S.invoices:activeVouchers('invoices')).filter(function(i){
+  return S.invoices.slice().filter(function(i){
     if(q&&norm(i.no+' '+i.clientName+' '+i.clientPhone).indexOf(q)<0) return false;
     if(invF.status&&invInfo(i,pm).status!==invF.status) return false;
     if(invF.from&&i.date<invF.from) return false;
