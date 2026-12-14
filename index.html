@@ -185,6 +185,7 @@ tfoot td{font-weight:700;background:var(--surface-2);border-top:1px solid var(--
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .nowrap{white-space:nowrap}
 .row-acts{display:flex;gap:6px;justify-content:flex-end}
+td.rc-tw{min-width:120px;max-width:200px}td.rc-ref{max-width:160px;overflow-wrap:break-word}
 .sub{color:var(--muted);font-size:13px}
 .due{color:var(--m6);font-weight:600}
 .adv{color:var(--m5);font-weight:600}
@@ -2613,7 +2614,7 @@ function towardsCell(r){
   if(r.saleId&&phMove(r.saleId)) return '<button class="link" data-pm="'+esc(r.saleId)+'">'+esc(r.saleNo)+'</button> <span class="sub">Pharmacy</span>';
   if(r.aeInvId&&aeInvById(r.aeInvId)) return '<button class="link" data-aeinv="'+esc(r.aeInvId)+'">'+esc(r.aeInvNo)+'</button> <span class="sub">Aesthetics</span>';
   if(r.invoiceNo||r.saleNo||r.aeInvNo) return esc(r.invoiceNo||r.saleNo||r.aeInvNo);
-  return '<span class="pill off">Advance / on account</span>'+(r.towards?' <span class="sub">'+esc(r.towards)+'</span>':'');
+  return '<span class="pill off nowrap">Advance / on account</span>'+(r.towards?'<div class="sub">'+esc(r.towards)+'</div>':'');
 }
 SECTIONS.receipts={
   mount:function(){
@@ -2639,8 +2640,8 @@ SECTIONS.receipts={
     var tot=0, byMode={};
     list.forEach(function(r){if(r.cancelled)return;tot+=+r.amount||0;byMode[r.mode]=(byMode[r.mode]||0)+(+r.amount||0)});
     b.innerHTML='<div class="tbl"><table><thead><tr><th>Receipt</th><th>Date</th><th>Client</th><th>Towards</th><th>Mode</th><th>Reference</th><th class="num">Amount</th><th></th></tr></thead><tbody>'+
-      list.map(function(r){if(r.cancelled)return '<tr class="inv-cx"><td class="nowrap"><strong>'+esc(r.no)+'</strong></td><td class="nowrap">'+fmtDate(r.date)+'</td><td>'+esc(r.clientName)+'</td><td class="nowrap">'+towardsCell(r)+'</td><td>'+esc(r.mode)+'</td><td>'+statusPill('cancelled')+'</td><td class="num"><s>'+money(r.amount)+'</s></td><td><div class="row-acts"><button class="btn sm" data-rcx="'+esc(r.src+':'+r.id)+'" aria-label="View '+esc(r.no)+'">'+EYE+' View</button></div></td></tr>';
-        return '<tr><td class="nowrap"><strong>'+esc(r.no)+'</strong></td><td class="nowrap">'+fmtDate(r.date)+'</td><td>'+esc(r.clientName)+'</td><td class="nowrap">'+towardsCell(r)+'</td><td>'+esc(r.mode)+'</td><td>'+esc(r.reference||'')+'</td><td class="num">'+money(r.amount)+'</td><td><div class="row-acts">'+(r.clientId?'<button class="btn sm" data-ledger="'+esc(r.clientId)+'">Ledger</button>':'')+(WA.configured&&r.clientId&&!readOnly?'<button class="btn sm" data-wares="receipt|'+esc(r.id)+'" title="Send on WhatsApp">'+WA_ICON+'</button>':'')+'<button class="btn sm" data-dl="'+esc(r.src+':'+r.id)+'">'+EYE+' View PDF</button><button class="btn sm danger w" data-del="'+esc(r.src+':'+r.id)+'">Delete</button></div></td></tr>'}).join('')+
+      list.map(function(r){if(r.cancelled)return '<tr class="inv-cx"><td class="nowrap"><strong>'+esc(r.no)+'</strong></td><td class="nowrap">'+fmtDate(r.date)+'</td><td>'+esc(r.clientName)+'</td><td class="rc-tw">'+towardsCell(r)+'</td><td>'+esc(r.mode)+'</td><td>'+statusPill('cancelled')+'</td><td class="num nowrap"><s>'+money(r.amount)+'</s></td><td><div class="row-acts"><button class="btn sm" data-rcx="'+esc(r.src+':'+r.id)+'" aria-label="View '+esc(r.no)+'">'+EYE+' View</button></div></td></tr>';
+        return '<tr><td class="nowrap"><strong>'+esc(r.no)+'</strong></td><td class="nowrap">'+fmtDate(r.date)+'</td><td>'+esc(r.clientName)+'</td><td class="rc-tw">'+towardsCell(r)+'</td><td>'+esc(r.mode)+'</td><td class="rc-ref">'+esc(r.reference||'')+'</td><td class="num nowrap">'+money(r.amount)+'</td><td><div class="row-acts">'+(r.clientId?'<button class="btn sm" data-ledger="'+esc(r.clientId)+'">Ledger</button>':'')+(WA.configured&&r.clientId&&!readOnly?'<button class="btn sm" data-wares="receipt|'+esc(r.id)+'" title="Send on WhatsApp">'+WA_ICON+'</button>':'')+'<button class="btn sm" data-dl="'+esc(r.src+':'+r.id)+'" aria-label="View PDF of '+esc(r.no)+'" title="View PDF">'+EYE+'</button><button class="btn sm danger w" data-del="'+esc(r.src+':'+r.id)+'">Delete</button></div></td></tr>'}).join('')+
       '</tbody><tfoot><tr><td colspan="6">Total</td><td class="num">'+money(tot)+'</td><td></td></tr></tfoot></table></div>'+'<p class="hint">'+cxCount(list,allReceipts().length,'receipts')+' · '+Object.keys(byMode).map(function(k){return esc(k)+' '+money0(byMode[k])}).join(' · ')+'</p>';
     var find=function(key){var p=key.split(':');return {src:p[0],r:findIn(p[0],p.slice(1).join(':'))}};
     $$('[data-del]',b).forEach(function(x){x.onclick=function(){var f=find(x.dataset.del);if(f.r)cancelVoucher(f.src,f.r.id)}});
