@@ -1682,6 +1682,9 @@ function catName(s){var c=findIn('categories',s.categoryId);return c?c.name:(s.c
 function stateName(id){var s=findIn('states',id);return s?s.name:''}
 function cityLabel(cityId){var c=findIn('cities',cityId);return c?{city:c.name,state:stateName(c.stateId)}:{city:'',state:''}}
 function invById(id){return S.invoices.find(function(i){return i.id===id})}
+/* Invoices list: highest invoice number first */
+function invNum(x){return +x.seq||+String(x.no||'').replace(/\D/g,'')||0}
+function sortInvNo(a,b){return invNum(b)-invNum(a)||(b.date||'').localeCompare(a.date||'')}
 function sortInv(a,b){return (b.date||'').localeCompare(a.date||'')||(+b.seq||0)-(+a.seq||0)}
 
 /* ---------- UI primitives ---------- */
@@ -2514,7 +2517,7 @@ function filteredInvoices(){
     if(invF.from&&i.date<invF.from) return false;
     if(invF.to&&i.date>invF.to) return false;
     return true;
-  }).sort(sortInv);
+  }).sort(sortInvNo);
 }
 function deleteInvoice(id){return cancelVoucher('invoices',id);}
 function staffLine(it){var p=it.performedByName||userName(it.performedBy),r=it.referredByName||userName(it.referredBy);return [p?'Performed by '+p:'',r?'Referred by '+r:''].filter(Boolean).join(' · ')}
