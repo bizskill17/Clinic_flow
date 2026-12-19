@@ -69,7 +69,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .wrap.wide{max-width:1320px}
 header{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:center;padding-block:20px}
 .brand{display:flex;align-items:center;gap:12px}
-.brand-logo{height:48px;width:auto;max-width:180px;object-fit:contain;background:#fff;border-radius:10px;padding:4px 8px}#brand-name.biz{font-family:var(--display);font-size:22px;font-weight:400}
+.brand-logo{height:48px;width:auto;max-width:180px;object-fit:contain}
+[data-theme="dark"] .brand-logo{background:#fff;border-radius:10px;padding:4px 8px}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .brand-logo{background:#fff;border-radius:10px;padding:4px 8px}}#brand-name.biz{font-family:var(--display);font-size:22px;font-weight:400}
 .mark{width:36px;height:36px;border-radius:10px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-family:var(--display);font-size:20px}
 .brand-name{font-weight:600;letter-spacing:.01em}
 
